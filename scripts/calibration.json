@@ -1,0 +1,9 @@
+{
+  "notes": "STARTING DESIGN VALUES. Replace every number with the MEASURED value from the hardware build (resistors measured with the multimeter, offset measured with Q1 off).",
+  "lsb": 0.0008056640625,
+  "div_ratio": 0.15151515,
+  "shunt_ohm": 0.47,
+  "amp_gain": 11.0,
+  "i_offset_codes": 0.0,
+  "ref_burden_ohm": 2.2
+}

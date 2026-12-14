@@ -11,10 +11,15 @@ from iv_models import DIV_RATIO, SHUNT_OHM, AMP_GAIN, VREF, ADC_MAX
 LSB = VREF / (ADC_MAX + 1)
 
 
-def codes_to_physical(vcode, icode, i_offset_codes=0.0):
-    """ADC codes -> volts and amps (undo the divider, the amplifier and the shunt)."""
-    V = np.asarray(vcode) * LSB / DIV_RATIO
-    I = (np.asarray(icode) - i_offset_codes) * LSB / (AMP_GAIN * SHUNT_OHM)
+def codes_to_physical(vcode, icode, i_offset_codes=0.0, cal=None):
+    """ADC codes -> volts and amps (undo the divider, the amplifier and the shunt).
+    cal = optional dict with MEASURED constants: lsb, div_ratio, shunt_ohm, amp_gain, i_offset_codes."""
+    lsb, div, shunt, gain = LSB, DIV_RATIO, SHUNT_OHM, AMP_GAIN
+    if cal:
+        lsb, div, shunt, gain = cal["lsb"], cal["div_ratio"], cal["shunt_ohm"], cal["amp_gain"]
+        i_offset_codes = cal.get("i_offset_codes", i_offset_codes)
+    V = np.asarray(vcode) * lsb / div
+    I = (np.asarray(icode) - i_offset_codes) * lsb / (gain * shunt)
     return V, I
 
 
@@ -48,8 +53,8 @@ def count_knees(vn, in_, hi=0.6, lo=0.4, min_run=8, merge_gap=10):
     return sum(1 for r in merged if r[1] - r[0] + 1 >= min_run)
 
 
-def extract(vcode, icode, ref_current_A, temp_C, i_offset_codes=0.0):
-    V, I = codes_to_physical(vcode, icode, i_offset_codes)
+def extract(vcode, icode, ref_current_A, temp_C, i_offset_codes=0.0, cal=None, baseline=None):
+    V, I = codes_to_physical(vcode, icode, i_offset_codes, cal)
     Voc, Isc = V[:3].mean(), I[-3:].mean()          # ends of the sweep
     P = V * I
     k = int(np.argmax(P))
@@ -59,7 +64,7 @@ def extract(vcode, icode, ref_current_A, temp_C, i_offset_codes=0.0):
     lo = vn < 0.30                                   # near short circuit
     slope_end = abs(np.polyfit(vn[hi], in_[hi], 1)[0]) if hi.sum() > 3 else np.nan
     slope_plateau = abs(np.polyfit(vn[lo], in_[lo], 1)[0]) if lo.sum() > 3 else np.nan
-    return dict(
+    f = dict(
         Voc=Voc, Isc=Isc, Pmax=Pmax, Vmp=Vmp, Imp=Imp,
         FF=Pmax / (Voc * Isc),                       # fill factor
         knee_pos=Vmp / Voc,
@@ -68,6 +73,24 @@ def extract(vcode, icode, ref_current_A, temp_C, i_offset_codes=0.0):
         isc_ratio=Isc / ref_current_A,               # sunlight-normalised Isc (clean reference cell)
         temp_C=temp_C,
     )
+    if baseline:                                     # features RELATIVE to the commissioning baseline
+        f.update(relative_features(f, baseline))
+    return f
+
+
+# The baseline is recorded once, on a clean healthy string, and stored in data flash.
+BASELINE_KEYS = ["isc_ratio", "FF", "slope_end", "knee_pos"]
+REL_FEATURES = ["isc_rel", "ff_rel", "n_knees", "slope_rel", "knee_rel"]   # what the tree uses
+
+
+def make_baseline(feature_dicts):
+    """Average of several healthy commissioning sweeps."""
+    return {k: float(np.mean([f[k] for f in feature_dicts])) for k in BASELINE_KEYS}
+
+
+def relative_features(f, b):
+    return dict(isc_rel=f["isc_ratio"] / b["isc_ratio"], ff_rel=f["FF"] / b["FF"],
+                slope_rel=f["slope_end"] / b["slope_end"], knee_rel=f["knee_pos"] / b["knee_pos"])
 
 
 if __name__ == "__main__":
