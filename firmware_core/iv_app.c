@@ -57,14 +57,29 @@ static void print_ft(const iv_app_t *a, const iv_features_t *f, iv_label_t label
     say(b);
 }
 
-/* One complete measurement. Returns 1 if a usable sweep was taken. */
-uint8_t iv_app_do_sweep(iv_app_t *a, iv_features_t *f, iv_label_t *label, uint16_t *ref_out)
+/* One complete measurement. reverse = 1 steps the gate from high to low (a BACKWARD sweep); the data are then
+ * put back into the standard order (index 0 = open circuit) so everything downstream is unchanged.
+ * Returns 1 if a usable sweep was taken. */
+static uint8_t do_sweep(iv_app_t *a, uint8_t reverse, iv_features_t *f, iv_label_t *label, uint16_t *ref_out)
 {
+    uint16_t table[IV_MAX_POINTS];
+    const uint16_t *use = a->persist.gate_table;
+    if (reverse) {
+        for (uint16_t k = 0; k < IV_MAX_POINTS; ++k) table[k] = a->persist.gate_table[IV_MAX_POINTS - 1u - k];
+        use = table;
+    }
     uint16_t ref_before = hal_read_ref_code();
-    if (!hal_sweep(a->persist.gate_table, IV_MAX_POINTS, a->vcode, a->icode)) { hal_gate_off(); say("ERR,sweep failed\n"); return 0; }
+    if (!hal_sweep(use, IV_MAX_POINTS, a->vcode, a->icode)) { hal_gate_off(); say("ERR,sweep failed\n"); return 0; }
     hal_gate_off();                                          /* never leave Q1 conducting */
     uint16_t ref_after = hal_read_ref_code();
     *ref_out = ref_after;
+    if (reverse) {                                           /* restore: index 0 = open circuit */
+        for (uint16_t k = 0; k < IV_MAX_POINTS / 2u; ++k) {
+            uint16_t j = IV_MAX_POINTS - 1u - k, t;
+            t = a->vcode[k]; a->vcode[k] = a->vcode[j]; a->vcode[j] = t;
+            t = a->icode[k]; a->icode[k] = a->icode[j]; a->icode[j] = t;
+        }
+    }
 
     /* sunlight changed during the sweep -> the curve is distorted -> discard it */
     uint32_t hi = ref_before > ref_after ? ref_before : ref_after, lo = ref_before > ref_after ? ref_after : ref_before;
@@ -76,6 +91,11 @@ uint8_t iv_app_do_sweep(iv_app_t *a, iv_features_t *f, iv_label_t *label, uint16
     *label = iv_classify(f, ref_valid);
     ++a->seq;
     return 1;
+}
+
+uint8_t iv_app_do_sweep(iv_app_t *a, iv_features_t *f, iv_label_t *label, uint16_t *ref_out)
+{
+    return do_sweep(a, 0, f, label, ref_out);
 }
 
 static void commission(iv_app_t *a)
@@ -118,12 +138,15 @@ void iv_app_handle_line(iv_app_t *a, const char *line)
     case 'S':
         if (iv_app_do_sweep(a, &f, &l, &r)) { print_sw(a, r, hal_read_ntc_code()); print_ft(a, &f, l); }
         break;
+    case 'B':                                    /* backward sweep, for the forward-vs-backward (hysteresis) test */
+        if (do_sweep(a, 1, &f, &l, &r)) { print_sw(a, r, hal_read_ntc_code()); print_ft(a, &f, l); }
+        break;
     case 'G': store_gate_table(a, line); break;
     case 'V': a->verbose_sw = (line[1] == '1'); say("OK\n"); break;
     case '?':
         snprintf(b, sizeof b, "STATUS,flash_ok=%u,baseline=%u,sweeps=%lu\n", a->persist_ok, a->persist.baseline.valid, (unsigned long)a->seq);
         say(b); break;
-    default: say("ERR,unknown command (C S G V ?)\n");
+    default: say("ERR,unknown command (C S B G V ?)\n");
     }
 }
 

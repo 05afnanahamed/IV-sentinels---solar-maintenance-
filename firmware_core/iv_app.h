@@ -5,6 +5,7 @@
  * SERIAL COMMANDS (type a line + Enter in the terminal):
  *   C                 commission: record 5 sweeps on the CLEAN, HEALTHY string as the baseline
  *   S                 take one sweep now and print it
+ *   B                 take one BACKWARD sweep (gate high to low) and print it, for the hysteresis test
  *   G,c0,...,c255*k   store a new 256-entry gate table (k = sum of the 256 codes mod 65536)
  *   ?                 print status
  *   V0 / V1           raw SW lines off / on

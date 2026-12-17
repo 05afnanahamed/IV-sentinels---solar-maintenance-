@@ -31,6 +31,8 @@ run("simulated curves (plot_four_classes)", [PY, "scripts/plot_four_classes.py"]
 run("features on simulated sweeps", [PY, "scripts/features.py"], must_contain="Saved")
 run("decision tree code test", [PY, "scripts/classify_synthetic.py"], must_contain="Held-out accuracy")
 run("export C tree and test vectors", [PY, "scripts/export_c_assets.py"], must_contain="Wrote")
+for tool in ("mqtt_logger", "cpu_load", "compare_reference", "hysteresis", "results_table"):
+    run(f"self-test: {tool}", [PY, f"scripts/{tool}.py", "--selftest"], must_contain="OK")
 run("gate-table calibration demo", [PY, "scripts/gate_table.py", "--demo"], must_contain="pass 4")
 
 gcc = shutil.which("gcc")
@@ -43,6 +45,11 @@ else:
     run("application on simulated board", [gcc, "-std=c99", "-Wall", "-Wextra", "-O2", "-DIV_HEARTBEAT_MS=60000u",
                                            "iv_core.c", "iv_app.c", "hal_sim.c", "main_sim.c", "-lm", "-o", "main_sim"], cwd=fc)
     run("  run application tests", [str(fc / "main_sim")], cwd=fc, must_contain="APPLICATION TESTS PASSED")
+
+db_test = ROOT / "dashboard" / "db_test.py"
+if db_test.exists():
+    run("dashboard: db and alerts", [PY, str(db_test)], cwd=ROOT / "dashboard", must_contain="ALL DB/ALERT TESTS PASSED")
+    run("dashboard: seed_demo generator", [PY, "seed_demo.py", "--selftest"], cwd=ROOT / "dashboard", must_contain="OK")
 
 bad = [n for n, r in results if r == "FAIL"]
 print("\nALL CHECKS PASSED" if not bad else f"\n{len(bad)} CHECK(S) FAILED: " + ", ".join(bad))

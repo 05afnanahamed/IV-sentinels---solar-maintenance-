@@ -42,9 +42,11 @@ uint32_t hal_millis(void) { return now_ms; }
 void     hal_sleep_ms(uint32_t ms) { now_ms += ms; }
 uint8_t  hal_sweep(const uint16_t *g, uint16_t n, uint16_t *v, uint16_t *i)
 {
-    (void)g;
     if (cur >= nvec || n != 256) return 0;
-    memcpy(v, V[cur], 512); memcpy(i, I[cur], 512); just_swept = 1; return 1;
+    if (g[0] > g[n - 1]) {                       /* a backward sweep delivers the data in reverse order */
+        for (int k = 0; k < 256; ++k) { v[k] = V[cur][255 - k]; i[k] = I[cur][255 - k]; }
+    } else { memcpy(v, V[cur], 512); memcpy(i, I[cur], 512); }
+    just_swept = 1; return 1;
 }
 void     hal_gate_off(void) {}
 uint16_t hal_read_ref_code(void)

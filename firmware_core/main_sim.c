@@ -66,6 +66,11 @@ int main(void)
     char bad[1900]; snprintf(bad, sizeof bad, "%s*%lu", g, (sum + 1) % 65536ul);
     sim_push_line(bad); iv_app_step(&app);
 
+    printf("\n=== 7. backward sweep returns data in the standard order ===\n");
+    sim_seek(40); uint32_t seq1 = app.seq; sim_push_line("B"); iv_app_step(&app);
+    CHECK(app.seq == seq1 + 1, "backward sweep counted");
+    CHECK(app.vcode[0] > app.vcode[255] && app.icode[0] < app.icode[255], "index 0 is open circuit after a backward sweep");
+
     printf("\nSIM TIME: %lu s\n", (unsigned long)(sim_now() / 1000u));
     printf(failures ? "\n%d FAILURE(S)\n" : "\nAPPLICATION TESTS PASSED\n", failures);
     return failures ? 1 : 0;

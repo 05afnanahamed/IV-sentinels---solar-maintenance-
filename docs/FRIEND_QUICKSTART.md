@@ -24,6 +24,7 @@ layer between that application and the RA6E2. Do the steps in order and test eac
 8. **Calibrate.** Measure resistors, gain and offset (hardware plan). Update the `iv_cal_t` values in `hal_entry()`. Find the gate window (lowest code where current starts, highest where it stops rising). Run the gate-table tool on the PC with the logged sweep (software owner does this).
 9. **Commission.** With the string clean and unshaded, type `C`. You should see `OK,baseline stored in flash`. Power-cycle: the boot message must say the flash block is OK.
 10. **Diagnose.** Shade a panel and watch the `FT` label change. Then apply the other faults.
+10b. **Backward sweep.** Type `B`: a sweep with the gate going high to low. The data come back in the standard order, so you compare it with a forward `S` sweep to see whether the sweep is too fast.
 11. **Wi-Fi.** Implement `hal_wifi_publish`. The software owner runs the broker; a message must appear in the listener.
 12. **Phase 2.** Only now replace the CPU loop with the hardware chain (GPT, ELC, ADC, DTC, DAC) and measure CPU load and sweep time.
 

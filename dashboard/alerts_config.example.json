@@ -1,0 +1,5 @@
+{
+  "cooldown_s": 300,
+  "telegram": { "token": "", "chat_id": "" },
+  "email": { "smtp_host": "", "smtp_port": 465, "user": "", "password": "", "from": "", "to": "" }
+}

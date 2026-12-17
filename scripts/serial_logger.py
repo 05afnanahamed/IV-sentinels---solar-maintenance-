@@ -14,6 +14,7 @@ Metadata (label/light/setup/notes) is written next to every sweep. Change it bet
 """
 import argparse, csv, sys, time
 from pathlib import Path
+import urllib.request, json
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "data" / "raw"
@@ -43,6 +44,9 @@ def main():
     ap.add_argument("--light", required=True, help="e.g. sun_clear, sun_cloudy, lamp_20W (state it exactly)")
     ap.add_argument("--setup", required=True, help="set-up id: change it whenever the panels are re-placed")
     ap.add_argument("--notes", default="")
+    ap.add_argument("--dashboard-url", default=None,
+                     help="e.g. http://localhost:5000 - if given, each sweep's FEATURES are also pushed "
+                          "to the dashboard so it shows up live (the dashboard also works without this)")
     a = ap.parse_args()
 
     RAW_DIR.mkdir(parents=True, exist_ok=True)
@@ -81,11 +85,31 @@ def main():
                 elif line.startswith("FT,"):
                     p = line.split(",")
                     fw.writerow([time.strftime("%H:%M:%S"), a.label, a.light, a.setup, p[1], p[2]] + p[3:]); ff.flush()
+                    if a.dashboard_url:
+                        push_to_dashboard(a.dashboard_url, a, p)
                 elif line:
                     print("board:", line)              # boot messages, errors, debug prints
         except KeyboardInterrupt:
             pass
     print(f"Done. {good} sweeps saved to {raw_path}; {bad} rejected.")
+
+
+
+
+def push_to_dashboard(url, a, ft_fields):
+    """Best-effort: a dashboard that is not running must never stop the logger from saving data."""
+    try:
+        seq, label_board, voc_mv, isc_ua, pmax_uw, ff_x1000, knees, isc_x1000 = ft_fields[1:9]
+        body = json.dumps({
+            "label_true": a.label, "light": a.light, "setup": a.setup, "label_board": label_board,
+            "Voc": int(voc_mv) / 1000.0, "Isc": int(isc_ua) / 1e6, "Pmax": int(pmax_uw) / 1e6,
+            "FF": int(ff_x1000) / 1000.0, "knees": int(knees), "isc_ratio": int(isc_x1000) / 1000.0,
+            "v": [], "i": [], "source": "real" if a.port else "sim",
+        }).encode()
+        req = urllib.request.Request(url.rstrip("/") + "/api/sweep", data=body, headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=3).read()
+    except Exception as e:
+        print("dashboard push failed (sweep was still saved to CSV):", e)
 
 
 if __name__ == "__main__":

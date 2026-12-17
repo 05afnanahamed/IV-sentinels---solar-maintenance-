@@ -112,6 +112,53 @@ conda env export > docs\environment.yml
 tar -a -c -f backup.zip scripts data docs plots firmware_core
 ```
 
+## L. Measurement tools (self-tests need no hardware)
+```
+python scripts\mqtt_logger.py --selftest
+python scripts\cpu_load.py --selftest
+python scripts\compare_reference.py --selftest
+python scripts\hysteresis.py --selftest
+python scripts\results_table.py --selftest
+```
+With real data:
+```
+REM count messages at the broker (leave running for the whole test hour, Ctrl+C to summarise)
+python scripts\mqtt_logger.py
+
+REM CPU load and sweep time from a logic-analyser CSV (column 0 = time, then channels)
+python scripts\cpu_load.py --file data\capture.csv --sweep-col 1 --cpu-col 2
+
+REM accuracy against the rheostat reference (CSV columns V_V and I_A)
+python scripts\compare_reference.py --ref data\ref_curve.csv --sweep data\raw\sweeps_....csv --row -1
+
+REM forward (S) and backward (B) sweep logged to two files
+python scripts\hysteresis.py --fwd data\raw\sweeps_..._fwd.csv --bwd data\raw\sweeps_..._bwd.csv
+
+REM results table for the report
+python scripts\results_table.py --init
+notepad results\results.json
+python scripts\results_table.py
+```
+Board commands now: `?`, `C`, `S`, `B` (backward sweep), `V0`/`V1`, `G,...`.
+
+## M. Dashboard, database, alerts (side tool, see docs/SCOPE_NOTE.md)
+```
+pip install flask
+python dashboard\db_test.py
+python dashboard\seed_demo.py --selftest
+python dashboard\app.py
+REM open http://localhost:5000 in a browser; leave this terminal running
+
+REM in another terminal, with the dashboard running: fill it with simulated example data
+python dashboard\seed_demo.py --n 3 --live
+REM clear the simulated rows before a real demo
+python dashboard\seed_demo.py --clear
+
+REM push real logged sweeps into the dashboard as you record them (add this flag to the usual command)
+python scripts\serial_logger.py --port COM3 --baud 115200 --label healthy --light sun_clear --setup 1 --dashboard-url http://localhost:5000
+```
+Telegram/email alerts: copy `dashboard\alerts_config.example.json` to `dashboard\alerts_config.json`, fill it in, restart `app.py`. See `dashboard\README_DASHBOARD.md`. Never commit `alerts_config.json` (it is in `.gitignore`).
+
 ## K. When something fails
 ```
 where python
